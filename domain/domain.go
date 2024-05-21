@@ -2,6 +2,8 @@ package domain
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/url"
 
 	"github.com/go-gandi/go-gandi/config"
 	"github.com/go-gandi/go-gandi/internal/client"
@@ -9,7 +11,7 @@ import (
 
 // New returns an instance of the Domain API client
 func New(config config.Config) *Domain {
-	client := client.New(config.APIKey, config.PersonalAccessToken, config.APIURL, config.SharingID, config.Debug, config.DryRun, config.Timeout)
+	client := client.New(config.APIKey, config.PersonalAccessToken, config.APIURL, config.SharingID, config.Debug, config.DryRun, config.Timeout, nil)
 	client.SetEndpoint("domain/")
 	return &Domain{client: *client}
 }
@@ -42,6 +44,20 @@ func (g *Domain) ListDomains() (domains []ListResponse, err error) {
 // It returns a Details object and any error encountered
 func (g *Domain) GetDomain(domain string) (domainResponse Details, err error) {
 	_, err = g.client.Get("domains/"+domain, nil, &domainResponse)
+	return
+}
+
+func (g *Domain) GetDomainAvailability(req DomainAvailabilityRequest) (response DomainAvailability, err error) {
+	v := url.Values{
+		"name": {req.Domain},
+	}
+	if req.Country != "" {
+		v.Set("country", req.Country)
+	}
+	if req.Currency != "" {
+		v.Set("currency", req.Currency)
+	}
+	_, err = g.client.Get(fmt.Sprintf("check?%s", v.Encode()), v, &response)
 	return
 }
 

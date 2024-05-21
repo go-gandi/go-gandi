@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,6 +17,12 @@ import (
 	"moul.io/http2curl"
 )
 
+// doer is an interface that wraps the Do method.
+// It is used to mock the http.Client in tests.
+type doer interface {
+	Do(*http.Request) (*http.Response, error)
+}
+
 // Gandi is the handle used to interact with the Gandi API
 type Gandi struct {
 	apikey    string
@@ -24,11 +31,20 @@ type Gandi struct {
 	sharingID string
 	debug     bool
 	dryRun    bool
-	timeout   time.Duration
+	doer      doer
 }
 
 // New instantiates a new Gandi client
-func New(apikey string, pat string, apiurl string, sharingID string, debug bool, dryRun bool, timeout time.Duration) *Gandi {
+func New(
+	apikey string,
+	pat string,
+	apiurl string,
+	sharingID string,
+	debug bool,
+	dryRun bool,
+	timeout time.Duration,
+	doer doer,
+) *Gandi {
 	if apiurl == "" {
 		apiurl = config.APIURL
 	}
@@ -36,7 +52,12 @@ func New(apikey string, pat string, apiurl string, sharingID string, debug bool,
 	if timeout == 0 {
 		timeout = config.Timeout
 	}
-	return &Gandi{apikey: apikey, pat: pat, endpoint: endpoint, sharingID: sharingID, debug: debug, dryRun: dryRun, timeout: timeout}
+	if doer == nil {
+		doer = &http.Client{
+			Timeout: timeout,
+		}
+	}
+	return &Gandi{apikey: apikey, pat: pat, endpoint: endpoint, sharingID: sharingID, debug: debug, dryRun: dryRun, doer: doer}
 }
 
 // SetEndpoint sets the URL to the endpoint. It takes a string defining the subpath under https://api.gandi.net/v5/
@@ -138,6 +159,21 @@ func (g *Gandi) GetBytes(path string, params interface{}) (http.Header, []byte, 
 	return g.doAskGandi(http.MethodGet, path, params, headers)
 }
 
+// addSharingID adds a sharing_id to the path if it is set
+func (g *Gandi) addSharingID(path string) (string, error) {
+	if g.sharingID == "" {
+		return path, nil
+	}
+	u, err := url.Parse(path)
+	if err != nil {
+		return "", fmt.Errorf("Fail to parse the path (error '%w')", err)
+	}
+	q := u.Query()
+	q.Set("sharing_id", g.sharingID)
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
 // doAskGandi performs a call to the API. If the HTTP status code of
 // the response is not success, the returned error is a RequestError
 // (which contains the HTTP StatusCode).
@@ -150,17 +186,14 @@ func (g *Gandi) doAskGandi(method, path string, p interface{}, extraHeaders [][2
 	if err != nil {
 		return nil, nil, fmt.Errorf("Fail to json.Marshal request params (error '%w')", err)
 	}
-	client := &http.Client{
-		Timeout: g.timeout,
-	}
-	suffix := ""
-	if len(g.sharingID) != 0 {
-		suffix += "?sharing_id=" + g.sharingID
+	path, err = g.addSharingID(path)
+	if err != nil {
+		return nil, nil, err
 	}
 	if params != nil && string(params) != "null" {
-		req, err = http.NewRequest(method, g.endpoint+path+suffix, bytes.NewReader(params))
+		req, err = http.NewRequest(method, g.endpoint+path, bytes.NewReader(params))
 	} else {
-		req, err = http.NewRequest(method, g.endpoint+path+suffix, nil)
+		req, err = http.NewRequest(method, g.endpoint+path, nil)
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("Fail to create the request (error '%w')", err)
@@ -181,7 +214,7 @@ func (g *Gandi) doAskGandi(method, path string, p interface{}, extraHeaders [][2
 		command, _ := http2curl.GetCurlCommand(req)
 		log.Println("Request: ", command)
 	}
-	resp, err := client.Do(req)
+	resp, err := g.doer.Do(req)
 	if err != nil {
 		return nil, nil, fmt.Errorf("Fail to do the request (error '%w')", err)
 	}
