@@ -2,9 +2,12 @@ package email
 
 import (
 	"encoding/json"
+	"fmt"
+	"regexp"
 
 	"github.com/go-gandi/go-gandi/config"
 	"github.com/go-gandi/go-gandi/internal/client"
+	"github.com/google/go-querystring/query"
 )
 
 // New returns an instance of the Email API client
@@ -67,9 +70,43 @@ func (e *Email) CreateForward(domain string, req CreateForwardRequest) (err erro
 	return
 }
 
-// GetForwards retrieves all forwardings for domain
+// GetForwards retrieves the first 25 forwardings for domain
+// Doesn't support pagination or filtering
 func (e *Email) GetForwards(domain string) (forwards []GetForwardRequest, err error) {
-	_, err = e.client.Get("forwards/"+domain, nil, &forwards)
+	if err = assertValidDomainName(domain); err != nil {
+		return nil, err
+	}
+
+	var queryString string = fmt.Sprintf("forwards/%s", domain)
+
+	_, err = e.client.Get(queryString, nil, &forwards)
+	return
+}
+
+// GetForwardsWithQueryParameters retrieves forwardings for domain
+// with pagination and filtering
+func (e *Email) GetForwardsWithQueryParameters(
+	domain string,
+	parameters GetForwardQueryParameters,
+) (forwards []GetForwardRequest, err error) {
+	if err = assertValidDomainName(domain); err != nil {
+		return nil, err
+	}
+
+	parametersValues, err := query.Values(parameters)
+	if err != nil {
+		return nil, err
+	}
+
+	var queryParams string = parametersValues.Encode()
+
+	var queryString string = fmt.Sprintf(
+		"forwards/%s?%s",
+		domain,
+		queryParams,
+	)
+
+	_, err = e.client.Get(queryString, nil, &forwards)
 	return
 }
 
@@ -83,4 +120,19 @@ func (e *Email) UpdateForward(domain, source string, req UpdateForwardRequest) (
 func (e *Email) DeleteForward(domain, source string) (err error) {
 	_, err = e.client.Delete("forwards/"+domain+"/"+source, nil, nil)
 	return
+}
+
+func assertValidDomainName(domain string) (err error) {
+	if !isValidDomainName(domain) {
+		return fmt.Errorf("invalid domain name: %s", domain)
+	}
+	return nil
+}
+
+// Ensure string is a domain name.
+func isValidDomainName(domain string) bool {
+	// Regular expression to validate domain name
+	regex := `^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)[a-zA-Z]{2,}$`
+	match, _ := regexp.MatchString(regex, domain)
+	return match
 }

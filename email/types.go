@@ -73,6 +73,14 @@ type CreateForwardRequest struct {
 	Destinations []string `json:"destinations"`
 }
 
+type GetForwardQueryParameters struct {
+	Destination string `url:"destination,omitempty"`
+	Page        int    `url:"page,omitempty"`
+	PerPage     int    `url:"per_page,omitempty"`
+	SortBy      string `url:"sort_by,omitempty"`
+	Source      string `url:"source,omitempty"`
+}
+
 // GetForwardRequest structure for forwarding responses
 type GetForwardRequest struct {
 	Source       string   `json:"source"`
