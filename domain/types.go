@@ -203,9 +203,17 @@ type WebRedirection struct {
 	UpdatedAt         *time.Time `json:"updated_at,omitempty"`
 }
 
-// WebRedirectionCreateRequest represents a request to create a WebRedirections for a domain
+// WebRedirectionCreateRequest represents a request to create a WebRedirection for a domain
 type WebRedirectionCreateRequest struct {
 	Host     string `json:"host"`
+	Override bool   `json:"override"`
+	Protocol string `json:"protocol"`
+	Type     string `json:"type"`
+	URL      string `json:"url"`
+}
+
+// WebRedirectionUpdateRequest represents a request to update a WebRedirection for a domain
+type WebRedirectionUpdateRequest struct {
 	Override bool   `json:"override"`
 	Protocol string `json:"protocol"`
 	Type     string `json:"type"`
